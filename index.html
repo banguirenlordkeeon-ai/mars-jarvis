@@ -276,6 +276,25 @@ execute=async function(raw){
  }catch(e){}
  return baseExecute(raw)};
 
+ /* ---------- Reminders ---------- */
+const beforeReminders=execute;
+execute=async function(raw){
+ const said=raw.trim().replace(/^(hey )?jarvis[,.!]?\s*/i,'').replace(/^((can|could|would) you |please )/i,'').replace(/[.?!]+$/,'');
+ const m=said.match(/^remind me to (.+?)(?: (today|tomorrow))? (?:at|on) (\d{1,2})(?::(\d{2}))? ?([ap])\.?m\.?(?: (today|tomorrow))?$/i);
+ if(!m)return beforeReminders(raw);
+ const say=t=>{$('reply').textContent=t;speak(t)};
+ if(+m[3]<1||+m[3]>12||+(m[4]||0)>59)return say('That time is not valid.');
+ if(!token)return say('Sign in with Google in Settings first.');
+ const when=new Date(),day=(m[2]||m[6]||'').toLowerCase();
+ when.setHours(+m[3]%12+(m[5].toLowerCase()==='p'?12:0),+(m[4]||0),0,0);
+ if(day==='tomorrow'||(!day&&when<=new Date()))when.setDate(when.getDate()+1);
+ if(when<=new Date())return say('That time has already passed.');
+ try{
+  await api('calendar/v3/calendars/primary/events',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({summary:m[1],start:{dateTime:when.toISOString()},end:{dateTime:new Date(+when+9e5).toISOString()},reminders:{useDefault:false,overrides:[{method:'popup',minutes:0},{method:'email',minutes:0}]}})});
+  addMemory('tasks',{text:m[1]+' ('+when.toLocaleString()+')',priority:'medium',done:false});
+  say('Reminder set for '+when.toLocaleString()+'.')
+ }catch(e){say('Reminder not set. '+e.message)}};
+
  /* ---------- Voice ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec,wanted=false,running=false,held=false,speaking=false,muted=false,awakeUntil=0;
