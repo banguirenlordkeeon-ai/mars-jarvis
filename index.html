@@ -140,7 +140,7 @@ function addMemory(type,fields){data[type].push({id:Date.now()+'-'+Math.random()
 function connect(){
  const id=localStorage.getItem('mj_client');
  if(!id||!window.google){$('drive').textContent=id?'Google is still loading. Try again.':'Save your client ID first.';return}
- google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/gmail.readonly',
+  google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events',
   callback:async r=>{
    if(!r.access_token){$('drive').textContent='Sign-in was not completed.';return}
    token=r.access_token;
