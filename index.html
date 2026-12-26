@@ -149,7 +149,7 @@ function connect(){
     render();
     if(await saveMemory())$('drive').textContent='Connected. Memory is in '+FILE;
    }catch(e){$('drive').textContent='Could not load memory: '+e.message}
-  }}).requestAccessToken()}
+    }}).requestAccessToken({prompt:'consent'})}
 
 /* ---------- Screen ---------- */
 function render(){
