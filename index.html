@@ -74,7 +74,7 @@ dialog[open]{animation:boot .25s ease-out}
  </section>
  <section id="voice">
   <h2>Voice console</h2>
-  <div class="card">Commands, each after “Jarvis”: read my emails, read email 2, summarize my emails, any question, show info about…, close window, add note…, show notes, search notes…, delete note…, add task…, add high priority task…, show tasks, complete task…, delete task…</div>
+  <div class="card">Commands, each after “Jarvis”: read my emails, read email 2, summarize my emails, any question, show info about…, create image of…, close window, add note…, show notes, search notes…, delete note…, add task…, add high priority task…, show tasks, complete task…, delete task…</div>
   <div class="row"><input id="cmd" class="grow" placeholder="Or type a command" aria-label="Command"><button id="run">Run</button></div>
   <div id="history"></div>
  </section>
@@ -228,6 +228,14 @@ async function execute(raw){
   if(!$('win').open)$('win').showModal();
   try{const info=await askAI('Give me information about '+m[1],true);$('winBody').textContent=info.replace(/[*#]/g,'');reply='Here is the information about '+m[1]+'.'}
   catch(e){$('winBody').textContent=reply=e.message}}
+ else if(m=c.match(/^(?:create|generate|make|draw)(?: me)?(?: an?)? (?:image|picture|photo|drawing)(?: of)? (.+)/i)){
+  $('winTitle').textContent=m[1];$('winBody').textContent='Creating image. This can take a while…';
+  if(!$('win').open)$('win').showModal();
+  const img=new Image();img.alt=m[1];img.style.maxWidth='100%';
+  img.onload=()=>$('winBody').replaceChildren(img,el('p','Press and hold the picture to save it.'));
+  img.onerror=()=>$('winBody').textContent='The image service did not answer. Wait a moment and try again.';
+  img.src='https://image.pollinations.ai/prompt/'+encodeURIComponent(m[1])+'?safe=true&seed='+Math.floor(Math.random()*1e6);
+  reply='Creating your image.'}
  else if(/^close( the)? window$/i.test(c)){$('win').close();reply='Window closed.'}
  else{
   $('reply').textContent='Working on it…';
@@ -251,7 +259,7 @@ function start(){if(!rec||running||speaking||!(wanted||held))return;try{rec.star
 function speak(text){
  if(muted||!window.speechSynthesis)return;
  window.speechSynthesis?.cancel();speaking=true;rec&&rec.abort();
- const u=new SpeechSynthesisUtterance(text);u.lang='en-GB';u.pitch=0.8;
+ const u=new SpeechSynthesisUtterance(text);u.lang='en-GB';u.pitch=0.7;const male=speechSynthesis.getVoices().find(v=>/^en/i.test(v.lang)&&/\bmale\b|daniel|george|david|ryan|en-gb-x-(rjs|gbb|gbd)/i.test(v.name));if(male){u.voice=male;u.lang=male.lang}
  u.onend=u.onerror=()=>{speaking=false;status();setTimeout(start,300)};
  speechSynthesis.speak(u);status()}
 if(SR){
@@ -282,7 +290,7 @@ $('clientId').value=localStorage.getItem('mj_client')||'';
 $('saveId').onclick=()=>{localStorage.setItem('mj_client',$('clientId').value.trim());$('drive').textContent='Client ID saved. Now sign in.'};
 $('connect').onclick=connect;
 $('aiKey').value=localStorage.getItem('mj_ai')||'';
-$('saveKey').onclick=()=>{localStorage.setItem('mj_ai',$('aiKey').value.trim());$('drive').textContent='AI key saved.'};
+$('saveKey').onclick=()=>{localStorage.setItem('mj_ai',$('aiKey').value.trim()));$('drive').textContent='AI key saved.'}
 $('retry').onclick=saveMemory;
 onbeforeunload=e=>{if(dirty)e.preventDefault()};
 $('winClose').onclick=()=>{$('win').close();window.speechSynthesis?.cancel();speaking=false;start();status()};
