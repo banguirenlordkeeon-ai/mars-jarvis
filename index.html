@@ -236,6 +236,18 @@ async function execute(raw){
   img.onerror=()=>$('winBody').textContent='The image service did not answer. Wait a moment and try again.';
   img.src='https://image.pollinations.ai/prompt/'+encodeURIComponent(m[1])+'?safe=true&seed='+Math.floor(Math.random()*1e6);
   reply='Creating your image.'}
+ else if(m=c.match(/^(?:open|launch) (spotify|youtube|facebook|instagram|tiktok|gmail|google|github|messenger)$/i)){
+  const n=m[1].toLowerCase(),url={spotify:'https://open.spotify.com',gmail:'https://mail.google.com',messenger:'https://www.messenger.com'}[n]||`https://www.${n}.com`;
+  const w=window.open(url,'_blank');
+  if(w){w.opener=null;reply='Opening '+n+'.'}
+  else{const a=el('a','Tap here to open '+n);a.href=url;a.target='_blank';a.rel='noopener';a.style.color='var(--ice)';
+   $('winTitle').textContent='Open '+n;$('winBody').replaceChildren(a);if(!$('win').open)$('win').showModal();reply='Tap the link to open '+n+'.'}}
+ else if(m=c.match(/^play (.+?)(?: on (spotify|youtube))?$/i)){
+  const q=encodeURIComponent(m[1]),site=(m[2]||'spotify').toLowerCase();
+  const url=site==='youtube'?'https://www.youtube.com/results?search_query='+q:'https://open.spotify.com/search/'+q;
+  const a=el('a','Tap here to find “'+m[1]+'” on '+site);a.href=url;a.target='_blank';a.rel='noopener';a.style.color='var(--ice)';
+  $('winTitle').textContent='Play music';$('winBody').replaceChildren(a);if(!$('win').open)$('win').showModal();
+  reply='Tap the link, then choose the song.'}
  else if(/^close( the)? window$/i.test(c)){$('win').close();reply='Window closed.'}
  else{
   $('reply').textContent='Working on it…';
