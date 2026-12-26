@@ -280,7 +280,7 @@ execute=async function(raw){
 const beforeReminders=execute;
 execute=async function(raw){
  const said=raw.trim().replace(/^(hey )?jarvis[,.!]?\s*/i,'').replace(/^((can|could|would) you |please )/i,'').replace(/[.?!]+$/,'');
- const m=said.match(/^remind me to (.+?)(?: (today|tomorrow))? (?:at|on) (\d{1,2})(?::(\d{2}))? ?([ap])\.?m\.?(?: (today|tomorrow))?$/i);
+  const m=said.match(/^(?:remind me to|add (?:a )?task) (.+?)(?: (today|tomorrow))? (?:at|on) (\d{1,2})(?::(\d{2}))? ?([ap])\.?m\.?(?: (today|tomorrow))?$/i);
  if(!m)return beforeReminders(raw);
  const say=t=>{$('reply').textContent=t;speak(t)};
  if(+m[3]<1||+m[3]>12||+(m[4]||0)>59)return say('That time is not valid.');
