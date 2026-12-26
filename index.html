@@ -259,7 +259,24 @@ async function execute(raw){
  data.conversations.push({id:String(Date.now()),command:c,reply:isMail?'(email content not saved)':reply});
  data.conversations=data.conversations.slice(-100);render();saveMemory()}
 
-/* ---------- Voice ---------- */
+ /* ---------- Adaptive commands ---------- */
+const baseExecute=execute;
+execute=async function(raw){
+ const said=raw.trim().replace(/^(hey )?jarvis[,.!]?\s*/i,'').replace(/[.?!]+$/,''),key='p:'+said.toLowerCase();
+ if(!said)return;
+ const learned=data.settings.learned||(data.settings.learned={});
+ if(/^forget learned commands$/i.test(said)){data.settings.learned={};saveMemory();$('reply').textContent='Learned commands cleared.';speak($('reply').textContent);return}
+ if(learned[key])return baseExecute(learned[key]);
+ if(/^(add|save|take|show|search|delete|complete|open|launch|play|close|read|check|summari[sz]e|create|generate|make|draw|display|what|who|why|how|when|where|is|explain|tell)\b/i.test(said))return baseExecute(raw);
+ $('reply').textContent='Working out what you mean…';
+ try{
+  const out=await askAI('Convert the message into one command: add note X | add task X | add high priority task X | show notes | show tasks | search notes X | open spotify/youtube/facebook/instagram/tiktok/gmail/google/github/messenger | play SONG | show information about X | create an image of X | close window | read my emails. Reply only CMD: then the command, or CHAT if none fits. Message: '+said);
+  const cmd=out.match(/^CMD:\s*((?:add (?:high priority )?(?:note|task)|show notes|show tasks|search notes|open|play|show information about|create an image of|close window|read my emails)\b.*)/i);
+  if(cmd){learned[key]=cmd[1].trim();return baseExecute(learned[key])}
+ }catch(e){}
+ return baseExecute(raw)};
+
+ /* ---------- Voice ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec,wanted=false,running=false,held=false,speaking=false,muted=false,awakeUntil=0;
 function status(){
