@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mars Jarvis</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async></script>
+<style>
+:root{--bg:#120a10;--glass:rgba(255,255,255,.05);--line:rgba(255,138,92,.25);--mars:#ff6b3d;--ice:#7fe7ff;--text:#f6e9e4}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;color:var(--text);font:16px 'Chakra Petch',sans-serif;background:radial-gradient(circle at 80% -10%,#5a1f16,transparent 55%),var(--bg)}
+nav{width:200px;padding:20px 12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+h1{font-size:20px;margin:0 0 16px;color:var(--mars)}
+button,input,select,textarea{font:inherit;color:var(--text);background:var(--glass);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+button{cursor:pointer}button:hover,.on{border-color:var(--mars);background:rgba(255,107,61,.2)}
+:focus-visible{outline:2px solid var(--ice)}
+option{background:var(--bg)}
+main{flex:1;padding:20px;max-width:900px;min-width:0}
+section{display:none}section.show{display:block}
+.card{background:var(--glass);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1;min-width:150px}
+textarea{width:100%;margin:8px 0}
+.done{text-decoration:line-through;opacity:.5}
+.orb{width:190px;height:190px;margin:20px auto;border-radius:50%;position:relative;display:grid;place-items:center}
+.orb:before,.orb:after{content:"";position:absolute;inset:0;border-radius:50%;border:2px dashed var(--mars);animation:spin 18s linear infinite}
+.orb:after{inset:18px;border:3px solid transparent;border-top-color:var(--ice);border-bottom-color:var(--ice);animation:spin 4s linear infinite reverse}
+.core{width:96px;height:96px;border-radius:50%;background:radial-gradient(circle,#ffd0a8,var(--mars) 45%,transparent 72%)}
+.listening .core{animation:pulse 1.4s ease-in-out infinite}
+.awake .core{background:radial-gradient(circle,#fff,var(--ice) 45%,transparent 72%)}
+#status{text-align:center;color:var(--ice)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{transform:scale(1.25)}}
+@media(max-width:650px){body{display:block}nav{width:auto;flex-direction:row;overflow-x:auto;border:0;border-bottom:1px solid var(--line);padding:10px}h1{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<nav><h1>Mars Jarvis</h1></nav>
+<main>
+ <section id="home">
+  <div class="orb"><div class="core"></div></div>
+  <p id="status" aria-live="polite">Voice is off</p>
+  <div class="row" style="justify-content:center">
+   <button id="listen">Start listening</button>
+   <button id="ptt">Hold to talk</button>
+   <button id="mute">Mute replies</button>
+  </div>
+  <div class="card" id="reply">Say “Jarvis, add note blockchain idea”.</div>
+  <div class="card" id="stats"></div>
+ </section>
+ <section id="memory">
+  <h2>Memory and notes</h2>
+  <div class="row"><input id="noteText" class="grow" placeholder="New note" aria-label="New note"><button id="addNote">Add note</button></div>
+  <p><input id="search" placeholder="Search notes" aria-label="Search notes"></p>
+  <div id="notes"></div>
+ </section>
+ <section id="tasks">
+  <h2>Tasks</h2>
+  <div class="row"><input id="taskText" class="grow" placeholder="New task" aria-label="New task">
+  <select id="priority" aria-label="Priority"><option>high</option><option selected>medium</option><option>low</option></select>
+  <button id="addTask">Add task</button></div>
+  <div id="taskList"></div>
+ </section>
+ <section id="voice">
+  <h2>Voice console</h2>
+  <div class="card">Commands, each after “Jarvis”: add note…, show notes, search notes…, delete note…, add task…, add high priority task…, show tasks, complete task…, delete task…</div>
+  <div class="row"><input id="cmd" class="grow" placeholder="Or type a command" aria-label="Command"><button id="run">Run</button></div>
+  <div id="history"></div>
+ </section>
+ <section id="settings">
+  <h2>Settings</h2>
+  <div class="card">
+   <p>Google OAuth client ID</p>
+   <div class="row"><input id="clientId" class="grow" aria-label="Client ID"><button id="saveId">Save ID</button></div>
+   <p><button id="connect">Sign in with Google</button> <button id="retry">Retry save</button></p>
+   <p id="drive">Not connected. Changes are lost if you close the page.</p>
+  </div>
+ </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const FILE='jarvis_data.json';
+let data={notes:[],tasks:[],research:[],settings:{},conversations:[]};
+let token=null,fileId=null,dirty=false,queue=Promise.resolve();
+
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+function btn(text,fn){const b=el('button',text);b.onclick=fn;return b}
+
+['home','memory','tasks','voice','settings'].forEach(id=>{
+ const b=btn(id==='voice'?'Voice console':id[0].toUpperCase()+id.slice(1),()=>show(id));
+ b.dataset.s=id;document.querySelector('nav').append(b)});
+function show(id){
+ document.querySelectorAll('section').forEach(s=>s.classList.toggle('show',s.id===id));
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===id))}
+
+/* ---------- Google Drive ---------- */
+async function api(url,opt={}){
+ const r=await fetch('https://www.googleapis.com/'+url,{...opt,headers:{Authorization:'Bearer '+token,...opt.headers}});
+ if(r.status===401){token=null;throw Error('Session expired. Sign in again')}
+ if(!r.ok)throw Error('Drive error '+r.status);
+ return r.json()}
+
+async function loadMemory(){
+ const q=encodeURIComponent(`name='${FILE}' and trashed=false`);
+ const found=(await api(`drive/v3/files?q=${q}&orderBy=createdTime&fields=files(id)`)).files[0];
+ const remote=found?await api(`drive/v3/files/${found.id}?alt=media`):{};
+ const id=found?found.id:(await api('drive/v3/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:FILE,mimeType:'application/json'})})).id;
+ // keep anything added before sign-in
+ for(const k of ['notes','tasks','research','conversations'])data[k]=[...(remote[k]||[]),...data[k]];
+ data.settings={...remote.settings,...data.settings};
+ fileId=id}
+
+function saveMemory(){
+ dirty=true;
+ queue=queue.then(async()=>{
+  if(!token||!fileId){$('drive').textContent='Not saved to Drive. Sign in to save.';return false}
+  await api(`upload/drive/v3/files/${fileId}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  dirty=false;$('drive').textContent='Saved to Drive at '+new Date().toLocaleTimeString();return true
+ }).catch(e=>{$('drive').textContent='Not saved: '+e.message;return false});
+ return queue}
+
+function editMemory(type,id,changes){const item=data[type].find(x=>x.id===id);if(item)Object.assign(item,changes);render();return saveMemory()}
+function deleteMemory(type,id){data[type]=data[type].filter(x=>x.id!==id);render();return saveMemory()}
+function addMemory(type,fields){data[type].push({id:Date.now()+'-'+Math.random().toString(36).slice(2,7),created:new Date().toISOString(),...fields});render();return saveMemory()}
+
+function connect(){
+ const id=localStorage.getItem('mj_client');
+ if(!id||!window.google){$('drive').textContent=id?'Google is still loading. Try again.':'Save your client ID first.';return}
+ google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.file',
+  callback:async r=>{
+   if(!r.access_token){$('drive').textContent='Sign-in was not completed.';return}
+   token=r.access_token;
+   try{
+    if(!fileId)await loadMemory();
+    render();
+    if(await saveMemory())$('drive').textContent='Connected. Memory is in '+FILE;
+   }catch(e){$('drive').textContent='Could not load memory: '+e.message}
+  }}).requestAccessToken()}
+
+/* ---------- Screen ---------- */
+function render(){
+ const q=$('search').value.toLowerCase();
+ $('notes').replaceChildren(...data.notes.filter(n=>n.text.toLowerCase().includes(q)).map(n=>{
+  const c=el('div','','card'),row=el('div','','row');
+  row.append(el('span',n.text,'grow'),btn('Edit',()=>{
+   const t=el('textarea');t.value=n.text;
+   c.replaceChildren(t,btn('Save note',()=>{if(t.value.trim())editMemory('notes',n.id,{text:t.value.trim()})}),btn('Cancel',render))
+  }),btn('Delete',()=>deleteMemory('notes',n.id)));
+  c.append(row);return c}));
+ const rank={high:0,medium:1,low:2};
+ $('taskList').replaceChildren(...[...data.tasks].sort((a,b)=>a.done-b.done||rank[a.priority]-rank[b.priority]).map(t=>{
+  const c=el('div','','card row');
+  c.append(el('span',`${t.text} (${t.priority})`,'grow'+(t.done?' done':'')),
+   btn(t.done?'Reopen':'Complete',()=>editMemory('tasks',t.id,{done:!t.done})),btn('Delete',()=>deleteMemory('tasks',t.id)));
+  return c}));
+ $('history').replaceChildren(...data.conversations.slice(-20).reverse().map(h=>el('div',`You: ${h.command}\nJarvis: ${h.reply}`,'card')));
+ $('history').childNodes.forEach(n=>n.style.whiteSpace='pre-line');
+ $('stats').textContent=`${data.notes.length} notes, ${data.tasks.filter(t=>!t.done).length} open tasks`}
+
+/* ---------- Commands ---------- */
+const match=(type,q)=>data[type].filter(x=>x.text.toLowerCase().includes(q.toLowerCase()));
+async function execute(raw){
+ const c=raw.trim().replace(/^(hey )?jarvis[,.!]?\s*/i,'').replace(/[.?!]$/,'');
+ if(!c)return;
+ let m,reply,saving;
+ if(m=c.match(/^(?:add|save|take|at)(?: a)? note (.+)/i)){saving=addMemory('notes',{text:m[1]});reply='I have saved your note.'}
+ else if(m=c.match(/^(?:add|at)(?: a)?(?: (high|medium|low) priority)? task (.+)/i)){saving=addMemory('tasks',{text:m[2],priority:(m[1]||'medium').toLowerCase(),done:false});reply='Task added.'}
+ else if(/^show( my)? notes?$/i.test(c)){show('memory');$('search').value='';render();reply=data.notes.length?'Your notes: '+data.notes.slice(-5).map(n=>n.text).join('. '):'You have no notes.'}
+ else if(/^show( my)? tasks?$/i.test(c)){show('tasks');const o=data.tasks.filter(t=>!t.done);reply=o.length?'Open tasks: '+o.map(t=>t.text).join('. '):'You have no open tasks.'}
+ else if(m=c.match(/^search( my)? notes?(?: for)? (.+)/i)){show('memory');$('search').value=m[2];render();reply=`Found ${match('notes',m[2]).length} matching notes.`}
+ else if(m=c.match(/^(delete|complete) (note|task) (.+)/i)){
+  const type=m[2].toLowerCase()+'s',hits=match(type,m[3]),act=m[1].toLowerCase();
+  if(act==='complete'&&type==='notes')reply='Only tasks can be completed.';
+  else if(hits.length!==1)reply=hits.length?'Several items match. Please be more specific.':'I found nothing matching that.';
+  else{saving=act==='delete'?deleteMemory(type,hits[0].id):editMemory(type,hits[0].id,{done:true});reply=act==='delete'?'Deleted.':'Task completed.'}}
+ else reply='I do not know that command yet.';
+ if(saving&&!await saving)reply+=' It is not saved to Drive yet.';
+ $('reply').textContent=reply;speak(reply);
+ data.conversations.push({id:String(Date.now()),command:c,reply});
+ data.conversations=data.conversations.slice(-100);render();saveMemory()}
+
+/* ---------- Voice ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec,wanted=false,running=false,held=false,speaking=false,muted=false,awakeUntil=0;
+function status(){
+ const awake=held||Date.now()<awakeUntil;
+ $('home').classList.toggle('listening',running);$('home').classList.toggle('awake',awake);
+ $('status').textContent=!SR?'This browser has no speech recognition. Type commands in the voice console.':speaking?'Speaking':held?'Listening to you':awake?'Yes? Say your command':running?'Waiting for “Jarvis”':'Voice is off';
+ $('listen').textContent=wanted?'Stop listening':'Start listening'}
+function start(){if(!rec||running||speaking||!(wanted||held))return;try{rec.start();running=true}catch(e){}status()}
+function speak(text){
+ if(muted||!window.speechSynthesis)return;
+ window.speechSynthesis?.cancel();speaking=true;rec&&rec.abort();
+ const u=new SpeechSynthesisUtterance(text);
+ u.onend=u.onerror=()=>{speaking=false;status();setTimeout(start,300)};
+ speechSynthesis.speak(u);status()}
+if(SR){
+ rec=new SR();rec.continuous=true;rec.lang='en-US';
+ rec.onresult=e=>{
+  for(let i=e.resultIndex;i<e.results.length;i++){
+   if(!e.results[i].isFinal||speaking)continue;
+   const said=e.results[i][0].transcript.trim(),w=said.match(/\bjarvis\b[,.!]?\s*(.*)/i);
+   if(held||Date.now()<awakeUntil){awakeUntil=0;execute(w?w[1]:said)}
+   else if(w){if(w[1])execute(w[1]);else{awakeUntil=Date.now()+8000;setTimeout(status,8100);speak('Yes?')}}
+  }status()};
+ rec.onerror=e=>{if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){wanted=false;$('reply').textContent='Microphone is blocked or missing. Allow it in your browser settings.'}};
+ rec.onend=()=>{running=false;status();setTimeout(start,300)}}
+
+$('listen').onclick=()=>{wanted=!wanted;if(wanted)start();else{awakeUntil=0;rec&&rec.abort()}status()};
+$('ptt').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);held=true;window.speechSynthesis?.cancel();speaking=false;start();status()};
+$('ptt').onpointerup=$('ptt').onpointercancel=()=>{held=false;awakeUntil=Date.now()+2000;if(!wanted&&rec)rec.stop();setTimeout(status,2100)};
+$('mute').onclick=()=>{muted=!muted;if(muted){window.speechSynthesis?.cancel();speaking=false;start()}$('mute').textContent=muted?'Unmute replies':'Mute replies';status()};
+
+/* ---------- Controls ---------- */
+function fromInput(id,fn){const v=$(id).value.trim();if(v){$(id).value='';fn(v)}}
+$('addNote').onclick=()=>fromInput('noteText',text=>addMemory('notes',{text}));
+$('addTask').onclick=()=>fromInput('taskText',text=>addMemory('tasks',{text,priority:$('priority').value,done:false}));
+$('run').onclick=()=>fromInput('cmd',execute);
+[['noteText','addNote'],['taskText','addTask'],['cmd','run']].forEach(([i,b])=>$(i).onkeydown=e=>{if(e.key==='Enter')$(b).click()});
+$('search').oninput=render;
+$('clientId').value=localStorage.getItem('mj_client')||'';
+$('saveId').onclick=()=>{localStorage.setItem('mj_client',$('clientId').value.trim());$('drive').textContent='Client ID saved. Now sign in.'};
+$('connect').onclick=connect;
+$('retry').onclick=saveMemory;
+onbeforeunload=e=>{if(dirty)e.preventDefault()};
+show('home');render();status();
+</script>
+</body>
+</html>
